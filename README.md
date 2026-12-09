@@ -90,9 +90,9 @@ python -m app.main
 
 ```
 
-**Production (WSGI):**
+**Production (ASGI):**
 
 ```bash
-gunicorn app.main:server
+uvicorn app.main:app --host 0.0.0.0 --port 5000
 
 ```

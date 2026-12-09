@@ -106,7 +106,7 @@ OUTPUT INSTRUCTION: Output ONLY a valid JSON array with no surrounding text, mar
                 {"role": "user", "content": f"Here is the diff to review:\n\n{diff}"},
             ],
             temperature=0,
-            max_tokens=1024,
+            max_tokens=800,
         )
 
         raw = response.choices[0].message.content.strip()

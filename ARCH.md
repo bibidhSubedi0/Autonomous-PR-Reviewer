@@ -43,7 +43,7 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `main.py` | Flask server, single `/webhook` route, wires everything together |
+| `main.py` | FastAPI server, single `/webhook` route, wires everything together |
 | `auth.py` | GitHub App auth, generates short-lived installation access tokens |
 | `agents/graph.py` | LangGraph state machine, orchestrates the three tools in sequence |
 | `git_ops.py` | Shallow clone by SHA, diff vs target branch, temp dir cleanup |
