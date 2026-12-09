@@ -34,10 +34,10 @@ def linter_node(state: AgentState):
     errors = lint_repo(local_path)
     
     if errors:
-        print(f"[WARN] Linter found {len(errors)} issues. Stopping early.")
+        print(f"[WARN] Linter found {len(errors)} issues. Continuing to AI review.")
         return {
             "lint_errors": errors,
-            "review_status": "lint_failed" 
+            "review_status": "lint_failed"
         }
     
     print("[INFO] Linter passed.")
@@ -47,14 +47,14 @@ def linter_node(state: AgentState):
     }
 
 def ai_review_node(state: AgentState):
-    """3. Uses Gemini to find bugs."""
+    """3. Uses the LLM to find bugs."""
     diff = state.get("diff_content")
     
     if not diff:
         print("[INFO] Skipping AI: Diff is empty.")
         return {"comments": [], "review_status": "completed"}
 
-    print("[INFO] Asking Gemini...")
+    print("[INFO] Asking Groq (qwen/qwen3.8-27b)...")
     comments = analyze_code_with_groq(diff)
     
     return {

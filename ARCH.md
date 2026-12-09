@@ -19,7 +19,7 @@ flowchart TD
 
     DIFF --> AI["ai_ops.py"]
     AI --> PRE["Preprocess diff"]
-    PRE --> GEM["Gemini 2.5 Flash"]
+    PRE --> GEM["Groq qwen/qwen3.8-27b"]
     GEM --> PARSE["Parse and validate JSON"]
 
     PY --> POST["github_poster.py"]
@@ -48,5 +48,5 @@ flowchart LR
 | `agents/graph.py` | LangGraph state machine, orchestrates the three tools in sequence |
 | `git_ops.py` | Shallow clone by SHA, diff vs target branch, temp dir cleanup |
 | `linters.py` | Walks repo, detects languages, dispatches to correct linter |
-| `ai_ops.py` | Preprocesses diff, calls Gemini, validates and caps JSON output |
+| `ai_ops.py` | Preprocesses diff, calls Groq, validates and caps JSON output |
 | `github_poster.py` | Formats comments and posts them to the GitHub PR Review API |
