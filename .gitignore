@@ -8,4 +8,5 @@ tests
 venv
 list_dir.py
 dry_run.py
-speedrun.txtTest/
+speedrun.txt
+Test/

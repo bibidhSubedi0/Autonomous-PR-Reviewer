@@ -1,6 +1,6 @@
 # Autonomous PR Reviewer
 
-A GitHub App that provides automated code review on Pull Requests. It utilizes Flake8 for static syntax analysis and Google Gemini 1.5 Flash for semantic code review, identifying logic bugs and security vulnerabilities that standard linters miss.
+A GitHub App that provides automated code review on Pull Requests. It utilizes Flake8 for static syntax analysis and Groq (qwen/qwen3.8-27b) for semantic code review, identifying logic bugs and security vulnerabilities that standard linters miss.
 
 ## How to Use (For Repository Owners)
 
@@ -31,7 +31,7 @@ If you wish to host your own instance of the application or modify its behavior,
 ### Prerequisites
 
 * Python 3.10+
-* A [Google Gemini API Key](https://aistudio.google.com/)
+* A [Groq API Key](https://console.groq.com/)
 * A public endpoint for GitHub Webhooks (e.g., a Render web service or a local [ngrok](https://ngrok.com/) tunnel)
 
 ### 1. Create a Custom GitHub App
@@ -75,7 +75,7 @@ Create a `.env` file in the project root. You must format your `.pem` private ke
 ```env
 GITHUB_APP_ID=your_app_id
 GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
-GEMINI_API_KEY=your_gemini_api_key
+GROQ_API_KEY=your_groq_api_key
 
 ```
 
@@ -90,9 +90,9 @@ python -m app.main
 
 ```
 
-**Production (WSGI):**
+**Production (ASGI):**
 
 ```bash
-gunicorn app.main:server
+uvicorn app.main:app --host 0.0.0.0 --port 5000
 
 ```
