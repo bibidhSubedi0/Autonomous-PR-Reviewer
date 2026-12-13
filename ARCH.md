@@ -4,8 +4,10 @@
 
 ```mermaid
 flowchart TD
-    PR["Pull Request opened or pushed"] --> WH["POST /webhook"]
-    WH --> AUTH["auth.py - get installation token"]
+    PR["Pull Request opened or pushed"] --> WH["POST /webhook - verify + enqueue"]
+    WH --> Q["Redis queue (Celery)"]
+    Q --> W["worker.py - review_pr task"]
+    W --> AUTH["auth.py - fresh installation token"]
     AUTH --> GRAPH["LangGraph Agent"]
 
     GRAPH --> GIT["git_ops.py"]
@@ -43,7 +45,8 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `main.py` | FastAPI server, single `/webhook` route, wires everything together |
+| `main.py` | FastAPI server, single `/webhook` route: verify signature and enqueue |
+| `worker.py` | Celery app and `review_pr` task: mints a fresh token, runs the graph, posts the review |
 | `auth.py` | GitHub App auth, generates short-lived installation access tokens |
 | `agents/graph.py` | LangGraph state machine, orchestrates the three tools in sequence |
 | `git_ops.py` | Shallow clone by SHA, diff vs target branch, temp dir cleanup |

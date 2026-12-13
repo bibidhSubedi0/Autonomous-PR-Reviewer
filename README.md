@@ -32,6 +32,7 @@ If you wish to host your own instance of the application or modify its behavior,
 
 * Python 3.10+
 * A [Groq API Key](https://console.groq.com/)
+* Redis, used as the Celery broker (e.g. `docker run -d --name redis -p 6379:6379 redis:7`)
 * A public endpoint for GitHub Webhooks (e.g., a Render web service or a local [ngrok](https://ngrok.com/) tunnel)
 
 ### 1. Create a Custom GitHub App
@@ -76,6 +77,7 @@ Create a `.env` file in the project root. You must format your `.pem` private ke
 GITHUB_APP_ID=your_app_id
 GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
 GROQ_API_KEY=your_groq_api_key
+CELERY_BROKER_URL=redis://localhost:6379/0
 
 ```
 
@@ -83,16 +85,19 @@ GROQ_API_KEY=your_groq_api_key
 
 ### 4. Running the Service
 
-**Development:**
+The API and the review worker run as two separate processes. Start Redis first, then run the API and the worker in separate terminals:
 
 ```bash
+# API (verifies the webhook and enqueues the job)
 python -m app.main
 
+# Worker (clones, lints, calls Groq, posts the review)
+celery -A app.worker worker --loglevel=info
 ```
 
 **Production (ASGI):**
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 5000
-
+celery -A app.worker worker --loglevel=info
 ```
