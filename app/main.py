@@ -7,14 +7,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import hmac
 import hashlib
 import logging
-from fastapi import FastAPI, Request, BackgroundTasks
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
-from tools.github_poster import post_review_comments
-from tools.auth import get_installation_access_token
 
-# Import agent
-from agents.graph import app as agent_app
+from app.worker import review_pr
 
 # Load environment variables
 load_dotenv()
@@ -43,7 +40,7 @@ def verify_signature(payload_bytes: bytes, signature_header: str) -> bool:
 
 # actual endpoint to which github sends the data
 @app.post('/webhook')
-async def github_webhook(request: Request, background_tasks: BackgroundTasks):
+async def github_webhook(request: Request):
     """
     Webhook listener. GitHub POSTs here whenever a Pull Request is
     opened, synchronized, or reopened.
@@ -68,10 +65,6 @@ async def github_webhook(request: Request, background_tasks: BackgroundTasks):
         return JSONResponse({"status": "ignored", "reason": "No installation ID. Is this a GitHub App?"}, status_code=200)
 
     installation_id = data['installation']['id']
-    dynamic_token = get_installation_access_token(installation_id)
-
-    if not dynamic_token:
-        return JSONResponse({"status": "error", "reason": "Could not generate auth token"}, status_code=500)
 
     action = data.get('action')
     if action not in ['opened', 'synchronize', 'reopened']:
@@ -88,29 +81,16 @@ async def github_webhook(request: Request, background_tasks: BackgroundTasks):
 
     logger.info(f"PR #{pr_number} detected! Commit: {commit_sha} -> {target_branch}")
 
-    # 3. Trigger the autonomous agent in the background and return 202 immediately.
-    initial_state = {
-        "repo_url": repo_url,
-        "pr_number": pr_number,
-        "commit_sha": commit_sha,
-        "github_token": dynamic_token,
-        "target_branch": target_branch,
-        "review_status": "pending",
-        "lint_errors": [],
-        "comments": [],
-    }
-
-    def run_review():
-        result = agent_app.invoke(initial_state)
-        if result.get('comments'):
-            post_review_comments(
-                repo_url,
-                pr_number,
-                result['comments'],
-                dynamic_token,
-            )
-
-    background_tasks.add_task(run_review)
+    # 3. Enqueue the review job and return 202 immediately. The worker
+    #    mints its own fresh token, so no secrets go through the broker.
+    try:
+        review_pr.delay(repo_url, commit_sha, pr_number, installation_id, target_branch)
+    except Exception:
+        logger.exception("Failed to enqueue review job for PR #%s", pr_number)
+        return JSONResponse(
+            {"status": "error", "reason": "Could not enqueue review job"},
+            status_code=503,
+        )
 
     return JSONResponse({"status": "accepted"}, status_code=202)
 
