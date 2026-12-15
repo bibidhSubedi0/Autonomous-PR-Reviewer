@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 
+from app.idempotency import claim_delivery, mark_enqueued, release_delivery
 from app.worker import review_pr
 
 # Load environment variables
@@ -51,6 +52,13 @@ async def github_webhook(request: Request):
     if not verify_signature(payload, signature):
         return JSONResponse({"status": "error", "reason": "Invalid signature"}, status_code=401)
 
+    delivery_id = request.headers.get("X-GitHub-Delivery")
+    if not delivery_id:
+        return JSONResponse(
+            {"status": "error", "reason": "Missing X-GitHub-Delivery"},
+            status_code=400,
+        )
+
     try:
         data = await request.json()
     except Exception:
@@ -81,18 +89,41 @@ async def github_webhook(request: Request):
 
     logger.info(f"PR #{pr_number} detected! Commit: {commit_sha} -> {target_branch}")
 
-    # 3. Enqueue the review job and return 202 immediately. The worker
+    # 3. Claim delivery ID before enqueue so a redelivery cannot queue duplicates.
+    meta = {"repo": repo_info.get("full_name", repo_url), "pr": pr_number, "sha": commit_sha}
+    try:
+        claimed = await claim_delivery(delivery_id, meta)
+    except Exception:
+        logger.exception("Failed idempotency check for delivery %s (PR #%s)", delivery_id, pr_number)
+        return JSONResponse(
+            {"status": "error", "reason": "Idempotency check failed"},
+            status_code=503,
+        )
+    if not claimed:
+        logger.info("Duplicate delivery %s ignored for PR #%s", delivery_id, pr_number)
+        return JSONResponse({"status": "duplicate", "delivery_id": delivery_id}, status_code=200)
+
+    # 4. Enqueue the review job and return 202 immediately. The worker
     #    mints its own fresh token, so no secrets go through the broker.
     try:
         review_pr.delay(repo_url, commit_sha, pr_number, installation_id, target_branch)
     except Exception:
         logger.exception("Failed to enqueue review job for PR #%s", pr_number)
+        try:
+            await release_delivery(delivery_id)
+        except Exception:
+            logger.exception("Failed to release delivery claim %s after enqueue error", delivery_id)
         return JSONResponse(
             {"status": "error", "reason": "Could not enqueue review job"},
             status_code=503,
         )
 
-    return JSONResponse({"status": "accepted"}, status_code=202)
+    try:
+        await mark_enqueued(delivery_id, meta)
+    except Exception:
+        logger.exception("Failed to mark delivery %s as enqueued (job already queued)", delivery_id)
+
+    return JSONResponse({"status": "accepted", "delivery_id": delivery_id}, status_code=202)
 
 
 if __name__ == '__main__':
